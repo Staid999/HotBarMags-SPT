@@ -1,0 +1,16 @@
+# .NET build output
+bin/
+obj/
+[Bb]uild/
+[Dd]ebug/
+[Rr]elease/
+
+# IDE/user files
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+
+# Logs
+*.log
