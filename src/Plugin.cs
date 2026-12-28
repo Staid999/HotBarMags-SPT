@@ -7,7 +7,7 @@ using EFT;
 using EFT.InventoryLogic;
 using HarmonyLib;
 
-[BepInPlugin("local.hotbarmags", "HotbarMags", "1.1.1")]
+[BepInPlugin("local.hotbarmags", "HotbarMags", "1.2.1")]
 public class Plugin : BasePlugin
 {
     internal static ManualLogSource Logger;
@@ -132,6 +132,11 @@ static class Loader
     static float _nextRound;
     static int _expectedMag, _expectedStack;
     public static bool InventoryLoadSeen;
+
+    // in Fika co-op a round only lands once the host has confirmed it
+    static bool _waiting, _switchStack;
+    static float _giveUpAt;
+    const float ConfirmTimeout = 5f;
 
     // what the mag and stack should hold if only this mod is touching them
     static void Remember()
@@ -279,10 +284,39 @@ static class Loader
         }
 
         // checked every frame, so an inventory load stops this one straight away
-        if (InventoryLoadSeen ||
-            (_mag != null && (_mag.Count != _expectedMag || _ammo.StackObjectsCount != _expectedStack)))
+        if (InventoryLoadSeen)
         {
-            Plugin.Logger.LogInfo($"Stopped for an inventory load (message seen: {InventoryLoadSeen})");
+            Plugin.Logger.LogInfo("Stopped: an inventory load started");
+            Stop(true);
+            return;
+        }
+
+        if (_waiting)
+        {
+            if (_mag.Count == _expectedMag) // our round has landed
+            {
+                _waiting = false;
+                LastRoundTime = UnityEngine.Time.time;
+                PlayLoadSound();
+                Track(_mag);
+                if (_switchStack)
+                {
+                    _ammo = FindStack(_controller, _ammo.TemplateId.ToString(), _ammo.Id.ToString());
+                    if (_ammo == null) { Stop(); return; }
+                }
+                Remember();
+            }
+            else if (_mag.Count != _expectedMag - 1 || UnityEngine.Time.time > _giveUpAt)
+            {
+                Plugin.Logger.LogWarning($"Stopped: round not confirmed, mag shows {_mag.Count}, expected {_expectedMag}");
+                Stop(true);
+            }
+            return;
+        }
+
+        if (_mag != null && (_mag.Count != _expectedMag || _ammo.StackObjectsCount != _expectedStack))
+        {
+            Plugin.Logger.LogInfo("Stopped: something else changed the mag or stack");
             Stop(true);
             return;
         }
@@ -312,17 +346,12 @@ static class Loader
             return;
         }
 
-        _controller.TryRunNetworkTransaction(move, null);
-        PlayLoadSound();
-        LastRoundTime = UnityEngine.Time.time;
-        Track(_mag);
+        _expectedMag = _mag.Count + 1;
+        _switchStack = lastRound;
+        _waiting = true;
+        _giveUpAt = UnityEngine.Time.time + ConfirmTimeout;
         _nextRound = UnityEngine.Time.time + SecondsPerRound;
-        if (lastRound)
-        {
-            _ammo = FindStack(_controller, _ammo.TemplateId.ToString(), _ammo.Id.ToString());
-            if (_ammo == null) Stop();
-        }
-        if (Busy) Remember();
+        _controller.TryRunNetworkTransaction(move, null);
     }
 
     public static void Stop(bool early = false)
@@ -332,6 +361,7 @@ static class Loader
         _controller = null;
         _ammo = null;
         _mag = null;
+        _waiting = false;
         Swapping = false;
     }
 }
