@@ -7,7 +7,7 @@ using EFT;
 using EFT.InventoryLogic;
 using HarmonyLib;
 
-[BepInPlugin("local.hotbarmags", "HotbarMags", "1.1.0")]
+[BepInPlugin("local.hotbarmags", "HotbarMags", "1.1.1")]
 public class Plugin : BasePlugin
 {
     internal static ManualLogSource Logger;
